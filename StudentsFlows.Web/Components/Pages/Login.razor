@@ -1,0 +1,112 @@
+﻿@page "/login"
+@using StudentsFlows.Web.Components.Models
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background-color: #f5f5f5;">
+    <div style="background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); max-width: 400px; width: 100%;">
+        <h2 style="text-align: center; margin-bottom: 2rem; color: #333;">StudentFlow</h2>
+        <p style="text-align: center; color: #666; margin-bottom: 2rem;">Öğrenci Otomasyon Sistemi</p>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Email:</label>
+            <input @bind="loginModel.Email"
+                   type="email"
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+        </div>
+
+        <div style="margin-bottom: 2rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Şifre:</label>
+            <input @bind="loginModel.Password"
+                   type="password"
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+        </div>
+
+        <button @onclick="HandleLogin"
+                disabled="@isLoading"
+                style="width: 100%; padding: 0.75rem; background-color: #1976d2; color: white; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer;">
+            @if (isLoading)
+            {
+                <span>Giriş yapılıyor...</span>
+            }
+            else
+            {
+                <span>Giriş Yap</span>
+            }
+        </button>
+
+        <hr style="margin: 2rem 0;" />
+
+        <div style="text-align: center;">
+            <p style="margin-bottom: 0.5rem; font-weight: bold;">Test Kullanıcıları:</p>
+            <small style="color: #666;">Admin: admin@studentflow.com / Admin123</small>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="margin-top: 1rem; padding: 0.75rem; background-color: #ffebee; color: #c62828; border-radius: 4px;">
+                @errorMessage
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new LoginModel();
+    private bool isLoading = false;
+    private string errorMessage = "";
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = "";
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/auth/login", loginModel);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var userInfo = await response.Content.ReadFromJsonAsync<UserInfo>();
+
+                // TOKEN'I HTTP CLIENT'A EKLE - ÖNEMLİ!
+                Http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", userInfo.Token);
+
+                // Console'a debug için token'ı yazdır
+                Console.WriteLine($"Token set: {userInfo.Token}");
+
+                // Role göre yönlendirme
+                switch (userInfo.Role)
+                {
+                    case 1: // Admin
+                        Navigation.NavigateTo("/dashboard");
+                        break;
+                    case 2: // Teacher
+                        Navigation.NavigateTo("/teacher-dashboard");
+                        break;
+                    case 3: // Student
+                        Navigation.NavigateTo("/student-dashboard");
+                        break;
+                    default:
+                        Navigation.NavigateTo("/dashboard");
+                        break;
+                }
+            }
+            else
+            {
+                errorMessage = "Email veya şifre hatalı!";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+            Console.WriteLine($"Login error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+}

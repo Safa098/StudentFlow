@@ -1,0 +1,77 @@
+﻿@page "/student-detail/{Id:int}"
+@using StudentsFlow.Web.Components.Models
+@using MudBlazor
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<MudBreadcrumbs Items="_items" Class="mb-4"></MudBreadcrumbs>
+
+@if (isLoading)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (student != null)
+{
+    <MudCard>
+        <MudCardContent>
+            <MudText Typo="Typo.h5" Class="mb-4">@student.FirstName @student.LastName</MudText>
+
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Öğrenci No" Value="@student.StudentNumber" ReadOnly="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Email" Value="@student.Email" ReadOnly="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Bölüm" Value="@student.Department" ReadOnly="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Label="Sınıf" Value="@student.Grade.ToString()" ReadOnly="true" />
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+        <MudCardActions>
+            <MudButton Color="Color.Primary" OnClick="GoBack">Geri</MudButton>
+        </MudCardActions>
+    </MudCard>
+}
+else
+{
+    <MudAlert Severity="Severity.Error">Öğrenci bulunamadı!</MudAlert>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private StudentModel? student;
+    private bool isLoading = true;
+
+    private List<MudBlazor.BreadcrumbItem> _items = new List<MudBlazor.BreadcrumbItem>
+    {
+        new MudBlazor.BreadcrumbItem("Ana Sayfa", href: "/dashboard"),
+        new MudBlazor.BreadcrumbItem("Öğrenciler", href: "/students"),
+        new MudBlazor.BreadcrumbItem("Öğrenci Detay", href: null, disabled: true)
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            student = await Http.GetFromJsonAsync<StudentModel>($"api/student/{Id}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/students");
+    }
+}

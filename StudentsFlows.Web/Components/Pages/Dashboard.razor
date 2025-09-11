@@ -1,0 +1,54 @@
+﻿@page "/dashboard"
+@inject HttpClient Http
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Admin Dashboard</h2>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+        <!-- Öğrenciler Kartı -->
+        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="color: #1976d2; margin-bottom: 1rem;">Öğrenciler</h3>
+            <p style="font-size: 2rem; font-weight: bold; margin-bottom: 1rem;">@studentCount</p>
+            <a href="/students" style="background-color: #1976d2; color: white; padding: 0.5rem 1rem; text-decoration: none; border-radius: 4px;">Görüntüle</a>
+        </div>
+
+        <!-- Öğretmenler Kartı -->
+        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="color: #1976d2; margin-bottom: 1rem;">Öğretmenler</h3>
+            <p style="font-size: 2rem; font-weight: bold; margin-bottom: 1rem;">@teacherCount</p>
+            <a href="/teachers" style="background-color: #1976d2; color: white; padding: 0.5rem 1rem; text-decoration: none; border-radius: 4px;">Görüntüle</a>
+        </div>
+
+        <!-- Dersler Kartı -->
+        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="color: #1976d2; margin-bottom: 1rem;">Dersler</h3>
+            <p style="font-size: 2rem; font-weight: bold; margin-bottom: 1rem;">@courseCount</p>
+            <a href="/courses" style="background-color: #1976d2; color: white; padding: 0.5rem 1rem; text-decoration: none; border-radius: 4px;">Görüntüle</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int studentCount = 0;
+    private int teacherCount = 0;
+    private int courseCount = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var students = await Http.GetFromJsonAsync<List<object>>("api/student");
+            studentCount = students?.Count ?? 0;
+
+            var teachers = await Http.GetFromJsonAsync<List<object>>("api/teacher");
+            teacherCount = teachers?.Count ?? 0;
+
+            var courses = await Http.GetFromJsonAsync<List<object>>("api/course");
+            courseCount = courses?.Count ?? 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading dashboard: {ex.Message}");
+        }
+    }
+}

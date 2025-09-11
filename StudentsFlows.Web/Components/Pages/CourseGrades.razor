@@ -1,0 +1,317 @@
+﻿@page "/course-grades/{CourseId:int}"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <div style="margin-bottom: 2rem;">
+        <a href="/teacher-courses" style="color: #007bff; text-decoration: none;">← Derslerime Dön</a>
+    </div>
+
+    <h2 style="margin-bottom: 2rem; color: #333;">@courseName - Not Yönetimi</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (students.Any())
+    {
+        <!-- Toplu Not Ekleme -->
+        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+            <h3 style="margin-bottom: 1rem; color: #1976d2;">Yeni Not/Sınav Ekle</h3>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Sınav Türü:</label>
+                    <select @bind="newExam.ExamType" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="Vize">Vize</option>
+                        <option value="Final">Final</option>
+                        <option value="Ödev">Ödev</option>
+                        <option value="Proje">Proje</option>
+                        <option value="Quiz">Quiz</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Açıklama:</label>
+                    <input @bind="newExam.Description" type="text"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;"
+                           placeholder="Örn: 1. Vize Sınavı" />
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Tam Puan:</label>
+                    <input @bind="newExam.MaxScore" type="number" min="1" max="100"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+                </div>
+            </div>
+
+            <button @onclick="CreateExam" disabled="@isCreatingExam"
+                    style="background-color: #28a745; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer;">
+                @if (isCreatingExam)
+                {
+                    <span>Oluşturuluyor...</span>
+                }
+                else
+                {
+                    <span>Sınav Oluştur</span>
+                }
+            </button>
+        </div>
+
+        <!-- Öğrenci Not Listesi -->
+        <div style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; min-width: 800px;">
+                    <thead style="background-color: #f8f9fa;">
+                        <tr>
+                            <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd; position: sticky; left: 0; background-color: #f8f9fa;">Öğrenci</th>
+                            @foreach (var exam in exams)
+                            {
+                                <th style="padding: 1rem; text-align: center; border-bottom: 1px solid #ddd; min-width: 120px;">
+                                    @exam.ExamType<br>
+                                    <small style="color: #666;">(@exam.MaxScore puan)</small>
+                                </th>
+                            }
+                            <th style="padding: 1rem; text-align: center; border-bottom: 1px solid #ddd;">Ortalama</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var student in students)
+                        {
+                            <tr style="border-bottom: 1px solid #eee;">
+                                <td style="padding: 1rem; position: sticky; left: 0; background-color: white; border-right: 1px solid #eee;">
+                                    <strong>@student.FirstName @student.LastName</strong><br>
+                                    <small style="color: #666;">@student.StudentNumber</small>
+                                </td>
+                                @foreach (var exam in exams)
+                                {
+                                    var grade = GetStudentGrade(student.Id, exam.Id);
+                                    <td style="padding: 0.5rem; text-align: center;">
+                                        <input @bind="grade.Score" @onblur="() => SaveGrade(grade)"
+                                               type="number" min="0" max="@exam.MaxScore" step="0.5"
+                                               style="width: 80px; padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; text-align: center;" />
+                                    </td>
+                                }
+                                <td style="padding: 1rem; text-align: center; font-weight: bold; color: #1976d2;">
+                                    @CalculateAverage(student.Id).ToString("F1")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Bu derse kayıtlı öğrenci bulunamadı.</p>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+            @statusMessage
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    private List<StudentModel> students = new();
+    private List<ExamModel> exams = new();
+    private List<GradeModel> grades = new();
+    private ExamModel newExam = new();
+    private string courseName = "";
+    private bool isLoading = true;
+    private bool isCreatingExam = false;
+    private string statusMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourseInfo();
+        await LoadStudents();
+        await LoadExams();
+        await LoadGrades();
+    }
+
+    private async Task LoadCourseInfo()
+    {
+        try
+        {
+            var course = await Http.GetFromJsonAsync<CourseModel>($"api/course/{CourseId}");
+            courseName = course?.CourseName ?? "Bilinmeyen Ders";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading course: {ex.Message}");
+        }
+    }
+
+    private async Task LoadStudents()
+    {
+        try
+        {
+            students = await Http.GetFromJsonAsync<List<StudentModel>>($"api/course/{CourseId}/students") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading students: {ex.Message}");
+        }
+    }
+
+    private async Task LoadExams()
+    {
+        try
+        {
+            exams = await Http.GetFromJsonAsync<List<ExamModel>>($"api/course/{CourseId}/exams") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading exams: {ex.Message}");
+            // Demo veriler
+            exams = new List<ExamModel>
+            {
+                new ExamModel { Id = 1, ExamType = "Vize", Description = "1. Vize Sınavı", MaxScore = 100 },
+                new ExamModel { Id = 2, ExamType = "Final", Description = "Final Sınavı", MaxScore = 100 }
+            };
+        }
+    }
+
+    private async Task LoadGrades()
+    {
+        try
+        {
+            grades = await Http.GetFromJsonAsync<List<GradeModel>>($"api/course/{CourseId}/grades") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading grades: {ex.Message}");
+            grades = new List<GradeModel>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CreateExam()
+    {
+        if (string.IsNullOrEmpty(newExam.ExamType) || string.IsNullOrEmpty(newExam.Description) || newExam.MaxScore <= 0)
+        {
+            statusMessage = "Tüm alanları doldurunuz!";
+            ClearMessageAfterDelay();
+            return;
+        }
+
+        isCreatingExam = true;
+
+        try
+        {
+            var examData = new
+            {
+                courseId = CourseId,
+                examType = newExam.ExamType,
+                description = newExam.Description,
+                maxScore = newExam.MaxScore,
+                examDate = DateTime.Now
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/exams", examData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Sınav başarıyla oluşturuldu!";
+                newExam = new ExamModel();
+                await LoadExams();
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Hata: {ex.Message}";
+        }
+        finally
+        {
+            isCreatingExam = false;
+            ClearMessageAfterDelay();
+        }
+    }
+
+    private GradeModel GetStudentGrade(int studentId, int examId)
+    {
+        var grade = grades.FirstOrDefault(g => g.StudentId == studentId && g.ExamId == examId);
+        if (grade == null)
+        {
+            grade = new GradeModel { StudentId = studentId, ExamId = examId, Score = 0 };
+            grades.Add(grade);
+        }
+        return grade;
+    }
+
+    private async Task SaveGrade(GradeModel grade)
+    {
+        try
+        {
+            var gradeData = new
+            {
+                studentId = grade.StudentId,
+                examId = grade.ExamId,
+                score = grade.Score
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/grades", gradeData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Not kaydedildi!";
+                ClearMessageAfterDelay();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving grade: {ex.Message}");
+        }
+    }
+
+    private double CalculateAverage(int studentId)
+    {
+        var studentGrades = grades.Where(g => g.StudentId == studentId && g.Score > 0).ToList();
+        return studentGrades.Any() ? studentGrades.Average(g => g.Score) : 0;
+    }
+
+    private async void ClearMessageAfterDelay()
+    {
+        await Task.Delay(2000);
+        statusMessage = "";
+        StateHasChanged();
+    }
+
+    public class StudentModel
+    {
+        public int Id { get; set; }
+        public string StudentNumber { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+    }
+
+    public class ExamModel
+    {
+        public int Id { get; set; }
+        public string ExamType { get; set; } = "Vize";
+        public string Description { get; set; } = "";
+        public int MaxScore { get; set; } = 100;
+    }
+
+    public class GradeModel
+    {
+        public int Id { get; set; }
+        public int StudentId { get; set; }
+        public int ExamId { get; set; }
+        public double Score { get; set; }
+    }
+
+    public class CourseModel
+    {
+        public string CourseName { get; set; } = "";
+    }
+}

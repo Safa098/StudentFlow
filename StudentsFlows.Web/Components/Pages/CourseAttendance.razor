@@ -1,0 +1,333 @@
+﻿@page "/course-attendance/{CourseId:int}"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <div style="margin-bottom: 2rem;">
+        <a href="/teacher-courses" style="color: #007bff; text-decoration: none;">← Derslerime Dön</a>
+    </div>
+
+    <h2 style="margin-bottom: 2rem; color: #333;">@courseName - Devamsızlık Takibi</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (students.Any())
+    {
+        <!-- Yeni Yoklama -->
+        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+            <h3 style="margin-bottom: 1rem; color: #1976d2;">Yeni Yoklama</h3>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Tarih:</label>
+                    <input value="@attendanceDate" @onchange="@(e => attendanceDate = e.Value.ToString())" type="date"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Ders Saati:</label>
+                    <input value="@attendanceTime" @onchange="@(e => attendanceTime = e.Value.ToString())" type="time"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Açıklama:</label>
+                    <input @bind="attendanceDescription" type="text"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;"
+                           placeholder="Örn: 3. Hafta Dersi" />
+                </div>
+            </div>
+
+            <button @onclick="CreateAttendanceSession" disabled="@isCreatingSession"
+                    style="background-color: #28a745; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer;">
+                @if (isCreatingSession)
+                {
+                    <span>Oluşturuluyor...</span>
+                }
+                else
+                {
+                    <span>Yoklama Oturumu Oluştur</span>
+                }
+            </button>
+        </div>
+
+        @if (attendanceSessions.Any())
+        {
+            <!-- Devamsızlık Tablosu -->
+            <div style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; min-width: 800px;">
+                        <thead style="background-color: #f8f9fa;">
+                            <tr>
+                                <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd; position: sticky; left: 0; background-color: #f8f9fa;">Öğrenci</th>
+                                @foreach (var session in attendanceSessions.OrderBy(s => s.Date))
+                                {
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd; min-width: 100px; font-size: 0.875rem;">
+                                        @session.Date.ToString("dd/MM")<br>
+                                        <small style="color: #666;">@session.Time</small>
+                                    </th>
+                                }
+                                <th style="padding: 1rem; text-align: center; border-bottom: 1px solid #ddd;">Devamsızlık</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var student in students)
+                            {
+                                <tr style="border-bottom: 1px solid #eee;">
+                                    <td style="padding: 1rem; position: sticky; left: 0; background-color: white; border-right: 1px solid #eee;">
+                                        <strong>@student.FirstName @student.LastName</strong><br>
+                                        <small style="color: #666;">@student.StudentNumber</small>
+                                    </td>
+                                    @foreach (var session in attendanceSessions.OrderBy(s => s.Date))
+                                    {
+                                        var attendance = GetAttendanceRecord(student.Id, session.Id);
+                                        <td style="padding: 0.5rem; text-align: center;">
+                                            <select value="@attendance.Status" @onchange="@(e => UpdateAttendanceStatus(attendance, e.Value.ToString()))"
+                                                    style="width: 80px; padding: 0.25rem; border: 1px solid #ddd; border-radius: 3px; font-size: 0.875rem;">
+                                                <option value="">-</option>
+                                                <option value="Present">Var</option>
+                                                <option value="Absent">Yok</option>
+                                                <option value="Late">Geç</option>
+                                                <option value="Excused">Mazur</option>
+                                            </select>
+                                        </td>
+                                    }
+                                    <td style="padding: 1rem; text-align: center; font-weight: bold; color: #dc3545;">
+                                        @GetAbsentCount(student.Id) / @attendanceSessions.Count
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+                <p>Henüz yoklama oturumu oluşturulmamış. Yukarıdaki formu kullanarak yeni bir yoklama oturumu oluşturun.</p>
+            </div>
+        }
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Bu derse kayıtlı öğrenci bulunamadı.</p>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+            @statusMessage
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    private List<StudentModel> students = new();
+    private List<AttendanceSessionModel> attendanceSessions = new();
+    private List<AttendanceModel> attendanceRecords = new();
+    private string courseName = "";
+    private bool isLoading = true;
+    private bool isCreatingSession = false;
+    private string statusMessage = "";
+    private string attendanceDate = DateTime.Now.ToString("yyyy-MM-dd");
+    private string attendanceTime = "09:00";
+    private string attendanceDescription = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourseInfo();
+        await LoadStudents();
+        await LoadAttendanceSessions();
+        await LoadAttendanceRecords();
+    }
+
+    private async Task LoadCourseInfo()
+    {
+        try
+        {
+            var course = await Http.GetFromJsonAsync<CourseModel>($"api/course/{CourseId}");
+            courseName = course?.CourseName ?? "Bilinmeyen Ders";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading course: {ex.Message}");
+        }
+    }
+
+    private async Task LoadStudents()
+    {
+        try
+        {
+            students = await Http.GetFromJsonAsync<List<StudentModel>>($"api/course/{CourseId}/students") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading students: {ex.Message}");
+        }
+    }
+
+    private async Task LoadAttendanceSessions()
+    {
+        try
+        {
+            attendanceSessions = await Http.GetFromJsonAsync<List<AttendanceSessionModel>>($"api/course/{CourseId}/attendance-sessions") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading sessions: {ex.Message}");
+            // Demo veriler
+            attendanceSessions = new List<AttendanceSessionModel>
+            {
+                new AttendanceSessionModel { Id = 1, Date = DateTime.Now.AddDays(-7), Time = "09:00", Description = "1. Hafta" },
+                new AttendanceSessionModel { Id = 2, Date = DateTime.Now.AddDays(-5), Time = "09:00", Description = "2. Hafta" },
+                new AttendanceSessionModel { Id = 3, Date = DateTime.Now.AddDays(-2), Time = "09:00", Description = "3. Hafta" }
+            };
+        }
+    }
+
+    private async Task LoadAttendanceRecords()
+    {
+        try
+        {
+            attendanceRecords = await Http.GetFromJsonAsync<List<AttendanceModel>>($"api/course/{CourseId}/attendance") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading attendance: {ex.Message}");
+            attendanceRecords = new List<AttendanceModel>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CreateAttendanceSession()
+    {
+        if (string.IsNullOrEmpty(attendanceDate) || string.IsNullOrEmpty(attendanceTime))
+        {
+            statusMessage = "Tarih ve saat alanları zorunludur!";
+            ClearMessageAfterDelay();
+            return;
+        }
+
+        isCreatingSession = true;
+
+        try
+        {
+            var sessionData = new
+            {
+                courseId = CourseId,
+                date = attendanceDate,
+                time = attendanceTime,
+                description = attendanceDescription
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/attendance-sessions", sessionData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Yoklama oturumu oluşturuldu!";
+                attendanceDescription = "";
+                await LoadAttendanceSessions();
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Hata: {ex.Message}";
+        }
+        finally
+        {
+            isCreatingSession = false;
+            ClearMessageAfterDelay();
+        }
+    }
+
+    private AttendanceModel GetAttendanceRecord(int studentId, int sessionId)
+    {
+        var record = attendanceRecords.FirstOrDefault(r => r.StudentId == studentId && r.SessionId == sessionId);
+        if (record == null)
+        {
+            record = new AttendanceModel { StudentId = studentId, SessionId = sessionId, Status = "" };
+            attendanceRecords.Add(record);
+        }
+        return record;
+    }
+
+    private async Task UpdateAttendanceStatus(AttendanceModel attendance, string newStatus)
+    {
+        attendance.Status = newStatus;
+        await SaveAttendance(attendance);
+    }
+
+    private async Task SaveAttendance(AttendanceModel attendance)
+    {
+        try
+        {
+            var attendanceData = new
+            {
+                studentId = attendance.StudentId,
+                sessionId = attendance.SessionId,
+                status = attendance.Status
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/attendance", attendanceData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Devamsızlık kaydedildi!";
+                ClearMessageAfterDelay();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving attendance: {ex.Message}");
+        }
+    }
+
+    private int GetAbsentCount(int studentId)
+    {
+        return attendanceRecords.Count(r => r.StudentId == studentId && r.Status == "Absent");
+    }
+
+    private async void ClearMessageAfterDelay()
+    {
+        await Task.Delay(2000);
+        statusMessage = "";
+        StateHasChanged();
+    }
+
+    public class StudentModel
+    {
+        public int Id { get; set; }
+        public string StudentNumber { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+    }
+
+    public class AttendanceSessionModel
+    {
+        public int Id { get; set; }
+        public DateTime Date { get; set; }
+        public string Time { get; set; } = "";
+        public string Description { get; set; } = "";
+    }
+
+    public class AttendanceModel
+    {
+        public int Id { get; set; }
+        public int StudentId { get; set; }
+        public int SessionId { get; set; }
+        public string Status { get; set; } = "";
+    }
+
+    public class CourseModel
+    {
+        public string CourseName { get; set; } = "";
+    }
+}

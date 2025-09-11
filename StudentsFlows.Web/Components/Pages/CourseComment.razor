@@ -1,0 +1,275 @@
+﻿@page "/course-comments/{CourseId:int}"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <div style="margin-bottom: 2rem;">
+        <a href="/teacher-courses" style="color: #007bff; text-decoration: none;">← Derslerime Dön</a>
+    </div>
+
+    <h2 style="margin-bottom: 2rem; color: #333;">@courseName - Öğrenci Yorumları</h2>
+
+    <!-- Yeni Yorum Ekleme -->
+    <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+        <h3 style="margin-bottom: 1rem; color: #1976d2;">Genel Ders Yorumu Ekle</h3>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Yorum Başlığı:</label>
+            <input @bind="newComment.Title" type="text"
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;"
+                   placeholder="Örn: Hafta 3 Ders Notları" />
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Yorum:</label>
+            <textarea @bind="newComment.Content"
+                      style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; height: 120px; resize: vertical;"
+                      placeholder="Bu hafta işlenen konular hakkında notlarınız..."></textarea>
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Kategori:</label>
+            <select @bind="newComment.Category" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;">
+                <option value="Genel">Genel</option>
+                <option value="Ödev">Ödev</option>
+                <option value="Sınav">Sınav</option>
+                <option value="Proje">Proje</option>
+                <option value="Devamsızlık">Devamsızlık</option>
+            </select>
+        </div>
+
+        <button @onclick="AddCourseComment" disabled="@isLoading"
+                style="background-color: #28a745; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer;">
+            @if (isLoading)
+            {
+                <span>Ekleniyor...</span>
+            }
+            else
+            {
+                <span>Yorum Ekle</span>
+            }
+        </button>
+    </div>
+
+    <!-- Mevcut Yorumlar -->
+    <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <h3 style="margin-bottom: 1.5rem; color: #1976d2;">Öğrenci Yorumları</h3>
+
+        @if (studentComments.Any())
+        {
+            <div style="display: grid; gap: 1rem;">
+                @foreach (var comment in studentComments.OrderByDescending(c => c.CreatedDate))
+                {
+                    <div style="border: 1px solid #eee; border-radius: 8px; padding: 1rem;">
+                        <div style="display: flex; justify-content: between; align-items: start; margin-bottom: 0.5rem;">
+                            <div>
+                                <strong style="color: #333;">@comment.StudentName</strong>
+                                <span style="background-color: #e3f2fd; color: #1976d2; padding: 0.25rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-left: 0.5rem;">
+                                    @comment.Category
+                                </span>
+                            </div>
+                            <small style="color: #666;">@comment.CreatedDate.ToString("dd.MM.yyyy HH:mm")</small>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(comment.Title))
+                        {
+                            <h4 style="margin-bottom: 0.5rem; color: #555;">@comment.Title</h4>
+                        }
+
+                        <p style="margin-bottom: 1rem; line-height: 1.5;">@comment.Content</p>
+
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button @onclick="() => EditComment(comment.Id)"
+                                    style="background-color: #ffc107; color: #212529; padding: 0.25rem 0.75rem; border: none; border-radius: 3px; font-size: 0.875rem; cursor: pointer;">
+                                Düzenle
+                            </button>
+                            <button @onclick="() => DeleteComment(comment.Id)"
+                                    style="background-color: #dc3545; color: white; padding: 0.25rem 0.75rem; border: none; border-radius: 3px; font-size: 0.875rem; cursor: pointer;">
+                                Sil
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div style="text-align: center; padding: 2rem; color: #666;">
+                Henüz yorum eklenmemiş
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+            @statusMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #f8d7da; color: #721c24; border-radius: 4px;">
+            @errorMessage
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    private List<CommentModel> studentComments = new();
+    private CommentModel newComment = new();
+    private string courseName = "";
+    private bool isLoading = false;
+    private string statusMessage = "";
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourseInfo();
+        await LoadComments();
+    }
+
+    private async Task LoadCourseInfo()
+    {
+        try
+        {
+            var course = await Http.GetFromJsonAsync<CourseModel>($"api/course/{CourseId}");
+            courseName = course?.CourseName ?? "Bilinmeyen Ders";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading course info: {ex.Message}");
+        }
+    }
+
+    private async Task LoadComments()
+    {
+        try
+        {
+            studentComments = await Http.GetFromJsonAsync<List<CommentModel>>($"api/course/{CourseId}/comments") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading comments: {ex.Message}");
+            // Demo veriler oluştur
+            studentComments = new List<CommentModel>
+            {
+                new CommentModel
+                {
+                    Id = 1,
+                    StudentName = "Ali Yılmaz",
+                    Title = "Ders Performansı",
+                    Content = "Bu öğrenci derslere düzenli katılıyor ve ödevlerini zamanında teslim ediyor.",
+                    Category = "Genel",
+                    CreatedDate = DateTime.Now.AddDays(-2)
+                },
+                new CommentModel
+                {
+                    Id = 2,
+                    StudentName = "Ayşe Demir",
+                    Title = "Proje Çalışması",
+                    Content = "Proje sunumunda çok başarılıydı. Konuyu iyi kavramış.",
+                    Category = "Proje",
+                    CreatedDate = DateTime.Now.AddDays(-5)
+                }
+            };
+        }
+    }
+
+    private async Task AddCourseComment()
+    {
+        if (string.IsNullOrEmpty(newComment.Content))
+        {
+            errorMessage = "Yorum içeriği boş olamaz!";
+            ClearMessagesAfterDelay();
+            return;
+        }
+
+        isLoading = true;
+
+        try
+        {
+            var commentData = new
+            {
+                title = newComment.Title,
+                content = newComment.Content,
+                category = newComment.Category,
+                courseId = CourseId
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/comments", commentData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Yorum başarıyla eklendi!";
+                newComment = new CommentModel(); // Formu temizle
+                await LoadComments();
+            }
+            else
+            {
+                errorMessage = "Yorum eklenirken hata oluştu!";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            ClearMessagesAfterDelay();
+        }
+    }
+
+    private async Task EditComment(int commentId)
+    {
+        // Demo: Basit alert - gerçek uygulamada modal açılmalı
+        statusMessage = "Düzenleme özelliği geliştiriliyor...";
+        ClearMessagesAfterDelay();
+    }
+
+    private async Task DeleteComment(int commentId)
+    {
+        try
+        {
+            var response = await Http.DeleteAsync($"api/course/{CourseId}/comments/{commentId}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Yorum silindi!";
+                await LoadComments();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Silme hatası: {ex.Message}";
+        }
+
+        ClearMessagesAfterDelay();
+    }
+
+    private async void ClearMessagesAfterDelay()
+    {
+        await Task.Delay(3000);
+        statusMessage = "";
+        errorMessage = "";
+        StateHasChanged();
+    }
+
+    public class CommentModel
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+        public string Category { get; set; } = "Genel";
+        public string StudentName { get; set; } = "";
+        public DateTime CreatedDate { get; set; } = DateTime.Now;
+    }
+
+    public class CourseModel
+    {
+        public string CourseName { get; set; } = "";
+    }
+}

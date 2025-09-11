@@ -1,0 +1,225 @@
+﻿@page "/student-attendance"
+@inject HttpClient Http
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Devamsızlık Durumum</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (courses.Any())
+    {
+        @foreach (var course in courses)
+        {
+            <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+                <div style="display: flex; justify-content: between; align-items: center; margin-bottom: 1rem;">
+                    <h3 style="color: #1976d2; margin: 0;">@course.CourseName (@course.CourseCode)</h3>
+                    <div style="text-align: right;">
+                        <div style="font-size: 1.25rem; font-weight: bold; color: @GetAttendanceColor(course.AttendanceRate);">
+                            %@course.AttendanceRate.ToString("F1") Katılım
+                        </div>
+                        <small style="color: #666;">@course.PresentCount/@course.TotalSessions ders</small>
+                    </div>
+                </div>
+
+                @if (course.AttendanceRecords.Any())
+                {
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; border-collapse: collapse; min-width: 600px;">
+                            <thead style="background-color: #f8f9fa;">
+                                <tr>
+                                    <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #ddd;">Tarih</th>
+                                    <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #ddd;">Saat</th>
+                                    <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #ddd;">Açıklama</th>
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd;">Durum</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var record in course.AttendanceRecords.OrderByDescending(r => r.Date))
+                                {
+                                    <tr style="border-bottom: 1px solid #eee;">
+                                        <td style="padding: 0.75rem;">@record.Date.ToString("dd.MM.yyyy")</td>
+                                        <td style="padding: 0.75rem;">@record.Time</td>
+                                        <td style="padding: 0.75rem;">@record.Description</td>
+                                        <td style="padding: 0.75rem; text-align: center;">
+                                            <span style="background-color: @GetStatusColor(record.Status); color: white; padding: 0.25rem 0.75rem; border-radius: 12px; font-size: 0.875rem; font-weight: bold;">
+                                                @GetStatusText(record.Status)
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Devamsızlık Özeti -->
+                    <div style="margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1rem;">
+                        <div style="text-align: center; padding: 0.75rem; background-color: #d4edda; border-radius: 4px;">
+                            <div style="font-weight: bold; color: #155724;">@course.PresentCount</div>
+                            <small style="color: #155724;">Katıldım</small>
+                        </div>
+                        <div style="text-align: center; padding: 0.75rem; background-color: #f8d7da; border-radius: 4px;">
+                            <div style="font-weight: bold; color: #721c24;">@course.AbsentCount</div>
+                            <small style="color: #721c24;">Devamsızlık</small>
+                        </div>
+                        <div style="text-align: center; padding: 0.75rem; background-color: #fff3cd; border-radius: 4px;">
+                            <div style="font-weight: bold; color: #856404;">@course.LateCount</div>
+                            <small style="color: #856404;">Geç Kaldım</small>
+                        </div>
+                        <div style="text-align: center; padding: 0.75rem; background-color: #cce7ff; border-radius: 4px;">
+                            <div style="font-weight: bold; color: #004085;">@course.ExcusedCount</div>
+                            <small style="color: #004085;">Mazeretli</small>
+                        </div>
+                    </div>
+
+                    @if (course.AttendanceRate < 70)
+                    {
+                        <div style="margin-top: 1rem; padding: 1rem; background-color: #f8d7da; color: #721c24; border-radius: 4px; border-left: 4px solid #dc3545;">
+                            <strong>⚠️ Devamsızlık Uyarısı:</strong> Bu derste devamsızlık limitini aştınız! (%30'dan fazla devamsızlık)
+                        </div>
+                    }
+                    else if (course.AttendanceRate < 80)
+                    {
+                        <div style="margin-top: 1rem; padding: 1rem; background-color: #fff3cd; color: #856404; border-radius: 4px; border-left: 4px solid #ffc107;">
+                            <strong>⚠️ Dikkat:</strong> Devamsızlık oranınız yüksek. Derse düzenli katılım göstermeniz önerilir.
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div style="text-align: center; padding: 2rem; color: #666;">
+                        Bu ders için henüz yoklama alınmamış.
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Kayıtlı olduğunuz ders bulunamadı.</p>
+        </div>
+    }
+</div>
+
+@code {
+    private List<CourseAttendanceModel> courses = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudentAttendance();
+    }
+
+    private async Task LoadStudentAttendance()
+    {
+        try
+        {
+            courses = await Http.GetFromJsonAsync<List<CourseAttendanceModel>>("api/student/my-attendance") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading attendance: {ex.Message}");
+            // Demo veriler
+            courses = new List<CourseAttendanceModel>
+            {
+                new CourseAttendanceModel
+                {
+                    CourseCode = "BIL101",
+                    CourseName = "Programlamaya Giriş",
+                    AttendanceRecords = new List<AttendanceRecordModel>
+                    {
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-14), Time = "09:00", Description = "1. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-12), Time = "09:00", Description = "2. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-10), Time = "09:00", Description = "3. Hafta", Status = "Late" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-7), Time = "09:00", Description = "4. Hafta", Status = "Absent" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-5), Time = "09:00", Description = "5. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-2), Time = "09:00", Description = "6. Hafta", Status = "Present" }
+                    }
+                },
+                new CourseAttendanceModel
+                {
+                    CourseCode = "MAT102",
+                    CourseName = "Matematik II",
+                    AttendanceRecords = new List<AttendanceRecordModel>
+                    {
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-13), Time = "11:00", Description = "1. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-11), Time = "11:00", Description = "2. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-9), Time = "11:00", Description = "3. Hafta", Status = "Present" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-6), Time = "11:00", Description = "4. Hafta", Status = "Excused" },
+                        new AttendanceRecordModel { Date = DateTime.Now.AddDays(-4), Time = "11:00", Description = "5. Hafta", Status = "Present" }
+                    }
+                }
+            };
+
+            // Hesaplamaları yap
+            foreach (var course in courses)
+            {
+                course.TotalSessions = course.AttendanceRecords.Count;
+                course.PresentCount = course.AttendanceRecords.Count(r => r.Status == "Present");
+                course.AbsentCount = course.AttendanceRecords.Count(r => r.Status == "Absent");
+                course.LateCount = course.AttendanceRecords.Count(r => r.Status == "Late");
+                course.ExcusedCount = course.AttendanceRecords.Count(r => r.Status == "Excused");
+                course.AttendanceRate = course.TotalSessions > 0 ? (double)(course.PresentCount + course.LateCount) / course.TotalSessions * 100 : 0;
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetStatusText(string status)
+    {
+        return status switch
+        {
+            "Present" => "Katıldım",
+            "Absent" => "Yoktum",
+            "Late" => "Geç Kaldım",
+            "Excused" => "Mazeretli",
+            _ => "Bilinmiyor"
+        };
+    }
+
+    private string GetStatusColor(string status)
+    {
+        return status switch
+        {
+            "Present" => "#28a745",
+            "Absent" => "#dc3545",
+            "Late" => "#ffc107",
+            "Excused" => "#007bff",
+            _ => "#6c757d"
+        };
+    }
+
+    private string GetAttendanceColor(double rate)
+    {
+        if (rate >= 90) return "#28a745";
+        if (rate >= 80) return "#20c997";
+        if (rate >= 70) return "#ffc107";
+        return "#dc3545";
+    }
+
+    public class CourseAttendanceModel
+    {
+        public string CourseCode { get; set; } = "";
+        public string CourseName { get; set; } = "";
+        public List<AttendanceRecordModel> AttendanceRecords { get; set; } = new();
+        public int TotalSessions { get; set; }
+        public int PresentCount { get; set; }
+        public int AbsentCount { get; set; }
+        public int LateCount { get; set; }
+        public int ExcusedCount { get; set; }
+        public double AttendanceRate { get; set; }
+    }
+
+    public class AttendanceRecordModel
+    {
+        public DateTime Date { get; set; }
+        public string Time { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string Status { get; set; } = "";
+    }
+}

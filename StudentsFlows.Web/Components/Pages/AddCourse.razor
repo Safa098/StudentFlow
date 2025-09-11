@@ -1,0 +1,181 @@
+﻿@page "/add-course"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Yeni Ders Oluştur</h2>
+
+    <div style="background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); max-width: 600px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Ders Kodu:</label>
+                <input @bind="model.CourseCode" type="text" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" placeholder="Örn: BIL101" />
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Kredi:</label>
+                <input @bind="model.Credits" type="number" min="1" max="8" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+            </div>
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Ders Adı:</label>
+            <input @bind="model.CourseName" type="text" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" placeholder="Örn: Programlamaya Giriş" />
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Açıklama:</label>
+            <textarea @bind="model.Description" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; height: 100px; resize: vertical;" placeholder="Ders açıklaması..."></textarea>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Öğretmen:</label>
+                <select @bind="model.TeacherId" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;">
+                    <option value="0">Öğretmen Seçiniz</option>
+                    @foreach (var teacher in teachers)
+                    {
+                        <option value="@teacher.Id">@teacher.FirstName @teacher.LastName (@teacher.Title)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Kapasite:</label>
+                <input @bind="model.Capacity" type="number" min="1" max="200" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 1rem;">
+            <button @onclick="SaveCourse" disabled="@isLoading" style="background-color: #28a745; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer;">
+                @if (isLoading)
+                {
+                    <span>Kaydediliyor...</span>
+                }
+                else
+                {
+                    <span>Ders Oluştur</span>
+                }
+            </button>
+
+            <button @onclick="Cancel" style="background-color: #6c757d; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 4px; cursor: pointer;">
+                İptal
+            </button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="margin-top: 1rem; padding: 0.75rem; background-color: #f8d7da; color: #721c24; border-radius: 4px;">
+                @errorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+                @successMessage
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private CreateCourseModel model = new();
+    private List<TeacherModel> teachers = new();
+    private bool isLoading = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTeachers();
+    }
+
+    private async Task LoadTeachers()
+    {
+        try
+        {
+            teachers = await Http.GetFromJsonAsync<List<TeacherModel>>("api/teacher") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading teachers: {ex.Message}");
+        }
+    }
+
+    private async Task SaveCourse()
+    {
+        if (string.IsNullOrWhiteSpace(model.CourseCode) ||
+            string.IsNullOrWhiteSpace(model.CourseName) ||
+            model.TeacherId == 0 ||
+            model.Credits == 0 ||
+            model.Capacity == 0)
+        {
+            errorMessage = "Tüm zorunlu alanları doldurunuz!";
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = "";
+        successMessage = "";
+
+        try
+        {
+            var courseData = new
+            {
+                courseCode = model.CourseCode,
+                courseName = model.CourseName,
+                description = model.Description,
+                credits = model.Credits,
+                teacherId = model.TeacherId,
+                status = 1,
+                startDate = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                endDate = DateTime.Now.AddMonths(4).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                capacity = model.Capacity
+            };
+
+            var response = await Http.PostAsJsonAsync("api/course", courseData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                successMessage = "Ders başarıyla oluşturuldu!";
+                await Task.Delay(1000);
+                Navigation.NavigateTo("/courses");
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Hata: {content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/courses");
+    }
+
+    public class CreateCourseModel
+    {
+        public string CourseCode { get; set; } = "";
+        public string CourseName { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int Credits { get; set; } = 3;
+        public int TeacherId { get; set; }
+        public int Capacity { get; set; } = 30;
+    }
+
+    public class TeacherModel
+    {
+        public int Id { get; set; }
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string Title { get; set; } = "";
+    }
+}

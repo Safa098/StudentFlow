@@ -1,0 +1,166 @@
+﻿@page "/course-students/{CourseId:int}"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <div style="margin-bottom: 2rem;">
+        <a href="/teacher-courses" style="color: #007bff; text-decoration: none;">← Derslerime Dön</a>
+    </div>
+
+    <h2 style="margin-bottom: 2rem; color: #333;">@courseName - Kayıtlı Öğrenciler</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (students.Any())
+    {
+        <div style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <table style="width: 100%; border-collapse: collapse;">
+                <thead style="background-color: #f8f9fa;">
+                    <tr>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Öğrenci No</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Ad Soyad</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Email</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Bölüm</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Yorumlar</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var student in students)
+                    {
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 1rem;">@student.StudentNumber</td>
+                            <td style="padding: 1rem;">@student.FirstName @student.LastName</td>
+                            <td style="padding: 1rem;">@student.Email</td>
+                            <td style="padding: 1rem;">@student.Department</td>
+                            <td style="padding: 1rem;">
+                                @if (!string.IsNullOrEmpty(student.TeacherComment))
+                                {
+                                    <span style="font-style: italic; color: #666;">@student.TeacherComment</span>
+                                }
+                                else
+                                {
+                                    <span style="color: #999;">Yorum yok</span>
+                                }
+                            </td>
+                            <td style="padding: 1rem;">
+                                <button @onclick="() => AddStudentComment(student.Id)"
+                                        style="background-color: #ffc107; color: #212529; padding: 0.25rem 0.75rem; border: none; border-radius: 3px; font-size: 0.875rem; cursor: pointer; margin-right: 0.5rem;">
+                                    Yorum
+                                </button>
+                                <button @onclick="() => RemoveStudent(student.Id)"
+                                        style="background-color: #dc3545; color: white; padding: 0.25rem 0.75rem; border: none; border-radius: 3px; font-size: 0.875rem; cursor: pointer;">
+                                    Çıkar
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Bu derse kayıtlı öğrenci bulunamadı.</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    private List<StudentModel> students = new();
+    private bool isLoading = true;
+    private string courseName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourseStudents();
+    }
+
+    private async Task LoadCourseStudents()
+    {
+        try
+        {
+            // Dersin bilgilerini al
+            var course = await Http.GetFromJsonAsync<CourseModel>($"api/course/{CourseId}");
+            courseName = course?.CourseName ?? "Bilinmeyen Ders";
+
+            // Derse kayıtlı öğrencileri al
+            students = await Http.GetFromJsonAsync<List<StudentModel>>($"api/course/{CourseId}/students") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading course students: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task AddStudentComment(int studentId)
+    {
+        var comment = await PromptForComment();
+        if (!string.IsNullOrEmpty(comment))
+        {
+            try
+            {
+                var commentData = new { comment = comment };
+                var response = await Http.PutAsJsonAsync($"api/course/{CourseId}/student/{studentId}/comment", commentData);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    await LoadCourseStudents(); // Listeyi yenile
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error adding comment: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task RemoveStudent(int studentId)
+    {
+        try
+        {
+            var response = await Http.DeleteAsync($"api/course/{CourseId}/enroll/{studentId}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadCourseStudents(); // Listeyi yenile
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error removing student: {ex.Message}");
+        }
+    }
+
+    private async Task<string> PromptForComment()
+    {
+        // Basit prompt simülasyonu - gerçek uygulamada modal dialog kullanılmalı
+        return "Öğrenci dersi başarıyla takip ediyor."; // Demo için sabit yorum
+    }
+
+    public class StudentModel
+    {
+        public int Id { get; set; }
+        public string StudentNumber { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Department { get; set; } = "";
+        public string TeacherComment { get; set; } = "";
+    }
+
+    public class CourseModel
+    {
+        public int Id { get; set; }
+        public string CourseName { get; set; } = "";
+    }
+}

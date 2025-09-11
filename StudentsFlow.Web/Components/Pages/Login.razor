@@ -1,0 +1,102 @@
+﻿@page "/login"
+@using StudentsFlow.Web.Components.Models
+@using MudBlazor
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex align-center" Style="height: 100vh;">
+    <MudCard Class="pa-4" Style="width: 100%;">
+        <MudCardContent>
+            <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-6">
+                StudentFlow
+            </MudText>
+
+            <MudText Typo="Typo.subtitle1" Align="Align.Center" Class="mb-8" Color="Color.Secondary">
+                Öğrenci Otomasyon Sistemi
+            </MudText>
+
+            <MudForm>
+                <MudTextField @bind-Value="@loginModel.Email"
+                              Label="Email"
+                              Variant="Variant.Outlined"
+                              Class="mb-4"
+                              InputType="InputType.Email" />
+
+                <MudTextField @bind-Value="@loginModel.Password"
+                              Label="Şifre"
+                              Variant="Variant.Outlined"
+                              Class="mb-6"
+                              InputType="InputType.Password" />
+
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           Size="Size.Large"
+                           FullWidth="true"
+                           Disabled="@isLoading"
+                           OnClick="HandleLogin">
+                    @if (isLoading)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    }
+                    Giriş Yap
+                </MudButton>
+            </MudForm>
+
+            <MudDivider Class="my-4" />
+
+            <MudText Align="Align.Center" Typo="Typo.body2">
+                Test Kullanıcıları:
+            </MudText>
+            <MudText Align="Align.Center" Typo="Typo.caption" Color="Color.Secondary">
+                Admin: admin@studentflow.com / Admin123
+            </MudText>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private LoginModel loginModel = new LoginModel();
+    private bool isLoading = false;
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/auth/login", loginModel);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var userInfo = await response.Content.ReadFromJsonAsync<UserInfo>();
+
+                Http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", userInfo.Token);
+
+                switch (userInfo.Role)
+                {
+                    case 1: // Admin
+                        Navigation.NavigateTo("/dashboard");
+                        break;
+                    case 2: // Teacher
+                        Navigation.NavigateTo("/teacher-dashboard");
+                        break;
+                    case 3: // Student
+                        Navigation.NavigateTo("/student-dashboard");
+                        break;
+                    default:
+                        Navigation.NavigateTo("/");
+                        break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+}

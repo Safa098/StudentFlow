@@ -1,0 +1,77 @@
+﻿@page "/students"
+@using StudentsFlows.Web.Components.Models
+@inject HttpClient Http
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Öğrenciler</h2>
+
+    <a href="/add-student" style="display: inline-block; background-color: #28a745; color: white; padding: 0.75rem 1.5rem; text-decoration: none; border-radius: 4px; margin-bottom: 2rem;">
+        Yeni Öğrenci Ekle
+    </a>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (students.Any())
+    {
+        <div style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <table style="width: 100%; border-collapse: collapse;">
+                <thead style="background-color: #f8f9fa;">
+                    <tr>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Öğrenci No</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Ad Soyad</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Email</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Bölüm</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">Sınıf</th>
+                        <th style="padding: 1rem; text-align: left; border-bottom: 1px solid #ddd;">İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var student in students)
+                    {
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 1rem;">@student.StudentNumber</td>
+                            <td style="padding: 1rem;">@student.FirstName @student.LastName</td>
+                            <td style="padding: 1rem;">@student.Email</td>
+                            <td style="padding: 1rem;">@student.Department</td>
+                            <td style="padding: 1rem;">@student.Grade</td>
+                            <td style="padding: 1rem;">
+                                <a href="/student-detail/@student.Id" style="background-color: #007bff; color: white; padding: 0.25rem 0.75rem; text-decoration: none; border-radius: 3px; font-size: 0.875rem;">
+                                    Detay
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Kayıtlı öğrenci bulunamadı.</p>
+        </div>
+    }
+</div>
+
+@code {
+    private List<StudentModel> students = new List<StudentModel>();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            students = await Http.GetFromJsonAsync<List<StudentModel>>("api/student") ?? new List<StudentModel>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading students: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

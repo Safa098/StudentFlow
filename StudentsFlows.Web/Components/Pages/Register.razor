@@ -1,0 +1,275 @@
+﻿@page "/register"
+@using StudentsFlows.Web.Components.Models
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background-color: #f5f5f5;">
+    <div style="background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); max-width: 500px; width: 100%;">
+        <h2 style="text-align: center; margin-bottom: 1rem; color: #333;">StudentFlow</h2>
+        <p style="text-align: center; color: #666; margin-bottom: 2rem;">Yeni Hesap Oluştur</p>
+
+        <!-- Kullanıcı Tipi Seçimi -->
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Kullanıcı Tipi:</label>
+            <select @bind="registerModel.UserType" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+                <option value="">Seçiniz</option>
+                <option value="Student">Öğrenci</option>
+                <option value="Teacher">Öğretmen</option>
+            </select>
+        </div>
+
+        <!-- Email ve Şifre -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Email:</label>
+                <input @bind="registerModel.Email"
+                       type="email"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Şifre:</label>
+                <input @bind="registerModel.Password"
+                       type="password"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+            </div>
+        </div>
+
+        <!-- Ad Soyad -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Ad:</label>
+                <input @bind="registerModel.FirstName"
+                       type="text"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Soyad:</label>
+                <input @bind="registerModel.LastName"
+                       type="text"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;" />
+            </div>
+        </div>
+
+        <!-- Öğrenci Özel Alanları -->
+        @if (registerModel.UserType == "Student")
+        {
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Öğrenci No:</label>
+                    <input @bind="registerModel.StudentNumber"
+                           type="text"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;"
+                           placeholder="Örn: 2024001" />
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Sınıf:</label>
+                    <select @bind="registerModel.Grade" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+                        <option value="1">1. Sınıf</option>
+                        <option value="2">2. Sınıf</option>
+                        <option value="3">3. Sınıf</option>
+                        <option value="4">4. Sınıf</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 1rem;">
+                <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Bölüm:</label>
+                <input @bind="registerModel.Department"
+                       type="text"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;"
+                       placeholder="Örn: Bilgisayar Mühendisliği" />
+            </div>
+        }
+
+        <!-- Öğretmen Özel Alanları -->
+        @if (registerModel.UserType == "Teacher")
+        {
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Bölüm:</label>
+                    <input @bind="registerModel.Department"
+                           type="text"
+                           style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;"
+                           placeholder="Örn: Bilgisayar Mühendisliği" />
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: bold;">Ünvan:</label>
+                    <select @bind="registerModel.Title" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+                        <option value="">Seçiniz</option>
+                        <option value="Öğr. Gör.">Öğr. Gör.</option>
+                        <option value="Öğr. Gör. Dr.">Öğr. Gör. Dr.</option>
+                        <option value="Dr. Öğr. Üyesi">Dr. Öğr. Üyesi</option>
+                        <option value="Doç. Dr.">Doç. Dr.</option>
+                        <option value="Prof. Dr.">Prof. Dr.</option>
+                    </select>
+                </div>
+            </div>
+        }
+
+        <button @onclick="HandleRegister"
+                disabled="@isLoading"
+                style="width: 100%; padding: 0.75rem; background-color: #28a745; color: white; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; margin-bottom: 1rem;">
+            @if (isLoading)
+            {
+                <span>Kayıt yapılıyor...</span>
+            }
+            else
+            {
+                <span>Hesap Oluştur</span>
+            }
+        </button>
+
+        <div style="text-align: center;">
+            <span style="color: #666;">Zaten hesabınız var mı? </span>
+            <a href="/login" style="color: #007bff; text-decoration: none;">Giriş yapın</a>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="margin-top: 1rem; padding: 0.75rem; background-color: #f8d7da; color: #721c24; border-radius: 4px;">
+                @errorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+                @successMessage
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private RegisterModel registerModel = new RegisterModel();
+    private bool isLoading = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    private async Task HandleRegister()
+    {
+        if (!ValidateForm())
+        {
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = "";
+        successMessage = "";
+
+        try
+        {
+            object registrationData;
+            string endpoint;
+
+            if (registerModel.UserType == "Student")
+            {
+                registrationData = new
+                {
+                    email = registerModel.Email,
+                    password = registerModel.Password,
+                    firstName = registerModel.FirstName,
+                    lastName = registerModel.LastName,
+                    studentNumber = registerModel.StudentNumber,
+                    department = registerModel.Department,
+                    grade = registerModel.Grade
+                };
+                endpoint = "api/student";
+            }
+            else
+            {
+                registrationData = new
+                {
+                    email = registerModel.Email,
+                    password = registerModel.Password,
+                    firstName = registerModel.FirstName,
+                    lastName = registerModel.LastName,
+                    department = registerModel.Department,
+                    title = registerModel.Title
+                };
+                endpoint = "api/teacher";
+            }
+
+            var response = await Http.PostAsJsonAsync(endpoint, registrationData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                successMessage = "Hesabınız başarıyla oluşturuldu! Giriş sayfasına yönlendiriliyorsunuz...";
+                await Task.Delay(2000);
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Kayıt sırasında hata oluştu: {content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool ValidateForm()
+    {
+        if (string.IsNullOrWhiteSpace(registerModel.UserType))
+        {
+            errorMessage = "Kullanıcı tipi seçiniz!";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(registerModel.Email) ||
+            string.IsNullOrWhiteSpace(registerModel.Password) ||
+            string.IsNullOrWhiteSpace(registerModel.FirstName) ||
+            string.IsNullOrWhiteSpace(registerModel.LastName))
+        {
+            errorMessage = "Tüm zorunlu alanları doldurunuz!";
+            return false;
+        }
+
+        if (registerModel.UserType == "Student")
+        {
+            if (string.IsNullOrWhiteSpace(registerModel.StudentNumber) ||
+                string.IsNullOrWhiteSpace(registerModel.Department))
+            {
+                errorMessage = "Öğrenci için öğrenci numarası ve bölüm zorunludur!";
+                return false;
+            }
+        }
+        else if (registerModel.UserType == "Teacher")
+        {
+            if (string.IsNullOrWhiteSpace(registerModel.Department) ||
+                string.IsNullOrWhiteSpace(registerModel.Title))
+            {
+                errorMessage = "Öğretmen için bölüm ve ünvan zorunludur!";
+                return false;
+            }
+        }
+
+        if (registerModel.Password.Length < 6)
+        {
+            errorMessage = "Şifre en az 6 karakter olmalıdır!";
+            return false;
+        }
+
+        return true;
+    }
+
+    public class RegisterModel
+    {
+        public string UserType { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string StudentNumber { get; set; } = "";
+        public string Department { get; set; } = "";
+        public int Grade { get; set; } = 1;
+        public string Title { get; set; } = "";
+    }
+}

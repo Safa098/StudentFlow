@@ -1,0 +1,297 @@
+﻿@page "/manage-course-students/{CourseId:int}"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <div style="margin-bottom: 2rem;">
+        <a href="/teacher-courses" style="color: #007bff; text-decoration: none;">← Derslerime Dön</a>
+    </div>
+
+    <h2 style="margin-bottom: 2rem; color: #333;">@courseName - Öğrenci Yönetimi</h2>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+        <!-- Sol Kolon - Mevcut Öğrenciler -->
+        <div>
+            <h3 style="margin-bottom: 1rem; color: #28a745;">Kayıtlı Öğrenciler (@enrolledStudents.Count/@courseCapacity)</h3>
+
+            @if (enrolledStudents.Any())
+            {
+                <div style="background: white; border-radius: 8px; max-height: 400px; overflow-y: auto;">
+                    @foreach (var student in enrolledStudents)
+                    {
+                        <div style="display: flex; justify-content: between; align-items: center; padding: 1rem; border-bottom: 1px solid #eee;">
+                            <div>
+                                <strong>@student.FirstName @student.LastName</strong>
+                                <br>
+                                <small style="color: #666;">@student.StudentNumber - @student.Department</small>
+                            </div>
+                            <button @onclick="() => RemoveStudentFromCourse(student.Id)"
+                                    style="background-color: #dc3545; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                                Çıkar
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px; color: #666;">
+                    Kayıtlı öğrenci bulunmuyor
+                </div>
+            }
+        </div>
+
+        <!-- Sağ Kolon - Öğrenci Ekleme -->
+        <div>
+            <h3 style="margin-bottom: 1rem; color: #007bff;">Öğrenci Ekle</h3>
+
+            <!-- Arama Kutusu -->
+            <div style="margin-bottom: 1rem;">
+                <input @bind="searchQuery" @oninput="SearchStudents"
+                       placeholder="Öğrenci ara (ad, soyad, numara...)"
+                       style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px;" />
+            </div>
+
+            @if (isSearching)
+            {
+                <p>Aranıyor...</p>
+            }
+            else if (availableStudents.Any())
+            {
+                <div style="background: white; border-radius: 8px; max-height: 400px; overflow-y: auto;">
+                    @foreach (var student in availableStudents.Take(20))
+                    {
+                        <div style="display: flex; justify-content: between; align-items: center; padding: 1rem; border-bottom: 1px solid #eee;">
+                            <div>
+                                <strong>@student.FirstName @student.LastName</strong>
+                                <br>
+                                <small style="color: #666;">@student.StudentNumber - @student.Department</small>
+                            </div>
+                            <button @onclick="() => AddStudentToCourse(student.Id)"
+                                    style="background-color: #28a745; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                                Ekle
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                @if (availableStudents.Count > 20)
+                {
+                    <p style="text-align: center; margin-top: 1rem; color: #666;">
+                        @availableStudents.Count öğrenci bulundu, ilk 20'si gösteriliyor. Aramayı daraltın.
+                    </p>
+                }
+            }
+            else if (!string.IsNullOrEmpty(searchQuery))
+            {
+                <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px; color: #666;">
+                    Arama kriterine uygun öğrenci bulunamadı
+                </div>
+            }
+            else
+            {
+                <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px; color: #666;">
+                    Öğrenci aramak için yukarıdaki kutuyu kullanın
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+            @statusMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #f8d7da; color: #721c24; border-radius: 4px;">
+            @errorMessage
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    private List<StudentModel> enrolledStudents = new();
+    private List<StudentModel> availableStudents = new();
+    private string courseName = "";
+    private int courseCapacity = 0;
+    private string searchQuery = "";
+    private bool isSearching = false;
+    private string statusMessage = "";
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCourseInfo();
+        await LoadEnrolledStudents();
+    }
+
+    private async Task LoadCourseInfo()
+    {
+        try
+        {
+            var course = await Http.GetFromJsonAsync<CourseModel>($"api/course/{CourseId}");
+            if (course != null)
+            {
+                courseName = course.CourseName;
+                courseCapacity = course.Capacity;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading course info: {ex.Message}");
+        }
+    }
+
+    private async Task LoadEnrolledStudents()
+    {
+        try
+        {
+            enrolledStudents = await Http.GetFromJsonAsync<List<StudentModel>>($"api/course/{CourseId}/students") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading enrolled students: {ex.Message}");
+        }
+    }
+
+    private async Task SearchStudents(ChangeEventArgs e)
+    {
+        searchQuery = e.Value?.ToString() ?? "";
+
+        if (string.IsNullOrEmpty(searchQuery) || searchQuery.Length < 2)
+        {
+            availableStudents.Clear();
+            return;
+        }
+
+        isSearching = true;
+        StateHasChanged();
+
+        try
+        {
+            // Tüm öğrencileri al ve filtrele
+            var allStudents = await Http.GetFromJsonAsync<List<StudentModel>>("api/student") ?? new();
+
+            // Zaten kayıtlı olmayan öğrencileri filtrele
+            var enrolledIds = enrolledStudents.Select(s => s.Id).ToHashSet();
+
+            availableStudents = allStudents
+                .Where(s => !enrolledIds.Contains(s.Id) &&
+                           (s.FirstName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                            s.LastName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                            s.StudentNumber.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                            s.Email.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error searching students: {ex.Message}");
+            availableStudents.Clear();
+        }
+        finally
+        {
+            isSearching = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AddStudentToCourse(int studentId)
+    {
+        if (enrolledStudents.Count >= courseCapacity)
+        {
+            errorMessage = "Ders kapasitesi dolu!";
+            ClearMessagesAfterDelay();
+            return;
+        }
+
+        try
+        {
+            var enrollData = new { studentId = studentId, courseId = CourseId };
+            var response = await Http.PostAsJsonAsync($"api/course/{CourseId}/enroll", enrollData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Öğrenci başarıyla derse eklendi!";
+                await LoadEnrolledStudents();
+
+                // Mevcut aramayı yenile
+                if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    await SearchStudents(new ChangeEventArgs { Value = searchQuery });
+                }
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Hata: {content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+
+        ClearMessagesAfterDelay();
+    }
+
+    private async Task RemoveStudentFromCourse(int studentId)
+    {
+        try
+        {
+            var response = await Http.DeleteAsync($"api/course/{CourseId}/enroll/{studentId}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Öğrenci dersten çıkarıldı!";
+                await LoadEnrolledStudents();
+
+                // Mevcut aramayı yenile
+                if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    await SearchStudents(new ChangeEventArgs { Value = searchQuery });
+                }
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Hata: {content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+
+        ClearMessagesAfterDelay();
+    }
+
+    private async void ClearMessagesAfterDelay()
+    {
+        await Task.Delay(3000);
+        statusMessage = "";
+        errorMessage = "";
+        StateHasChanged();
+    }
+
+    public class StudentModel
+    {
+        public int Id { get; set; }
+        public string StudentNumber { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Department { get; set; } = "";
+    }
+
+    public class CourseModel
+    {
+        public int Id { get; set; }
+        public string CourseName { get; set; } = "";
+        public int Capacity { get; set; }
+    }
+}

@@ -1,0 +1,202 @@
+﻿@page "/student-grades"
+@inject HttpClient Http
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Notlarım</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (courses.Any())
+    {
+        @foreach (var course in courses)
+        {
+            <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+                <h3 style="margin-bottom: 1rem; color: #1976d2;">@course.CourseName (@course.CourseCode)</h3>
+
+                @if (course.Grades.Any())
+                {
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; border-collapse: collapse; min-width: 600px;">
+                            <thead style="background-color: #f8f9fa;">
+                                <tr>
+                                    <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #ddd;">Sınav Türü</th>
+                                    <th style="padding: 0.75rem; text-align: left; border-bottom: 1px solid #ddd;">Açıklama</th>
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd;">Alınan Puan</th>
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd;">Tam Puan</th>
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd;">Yüzde</th>
+                                    <th style="padding: 0.75rem; text-align: center; border-bottom: 1px solid #ddd;">Harf Notu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var grade in course.Grades)
+                                {
+                                    <tr style="border-bottom: 1px solid #eee;">
+                                        <td style="padding: 0.75rem;">@grade.ExamType</td>
+                                        <td style="padding: 0.75rem;">@grade.Description</td>
+                                        <td style="padding: 0.75rem; text-align: center; font-weight: bold;">@grade.Score.ToString("F1")</td>
+                                        <td style="padding: 0.75rem; text-align: center;">@grade.MaxScore</td>
+                                        <td style="padding: 0.75rem; text-align: center;">
+                                            <span style="color: @GetScoreColor(grade.Percentage);">
+                                                %@grade.Percentage.ToString("F1")
+                                            </span>
+                                        </td>
+                                        <td style="padding: 0.75rem; text-align: center;">
+                                            <span style="background-color: @GetGradeColor(grade.LetterGrade); color: white; padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: bold;">
+                                                @grade.LetterGrade
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Ders Ortalaması -->
+                    <div style="margin-top: 1rem; padding: 1rem; background-color: #f8f9fa; border-radius: 4px; display: flex; justify-content: between; align-items: center;">
+                        <div>
+                            <strong>Ders Ortalaması:</strong>
+                        </div>
+                        <div style="display: flex; gap: 1rem; align-items: center;">
+                            <span style="font-size: 1.25rem; font-weight: bold; color: @GetScoreColor(course.Average);">
+                                @course.Average.ToString("F1")
+                            </span>
+                            <span style="background-color: @GetGradeColor(course.LetterGrade); color: white; padding: 0.5rem 1rem; border-radius: 4px; font-weight: bold; font-size: 1.1rem;">
+                                @course.LetterGrade
+                            </span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div style="text-align: center; padding: 2rem; color: #666;">
+                        Bu ders için henüz not girilmemiş.
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Kayıtlı olduğunuz ders bulunamadı.</p>
+        </div>
+    }
+</div>
+
+@code {
+    private List<CourseGradeModel> courses = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudentGrades();
+    }
+
+    private async Task LoadStudentGrades()
+    {
+        try
+        {
+            courses = await Http.GetFromJsonAsync<List<CourseGradeModel>>("api/student/my-grades") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading grades: {ex.Message}");
+            // Demo veriler
+            courses = new List<CourseGradeModel>
+            {
+                new CourseGradeModel
+                {
+                    CourseCode = "BIL101",
+                    CourseName = "Programlamaya Giriş",
+                    Grades = new List<GradeDetailModel>
+                    {
+                        new GradeDetailModel { ExamType = "Vize", Description = "1. Vize Sınavı", Score = 85, MaxScore = 100 },
+                        new GradeDetailModel { ExamType = "Final", Description = "Final Sınavı", Score = 92, MaxScore = 100 },
+                        new GradeDetailModel { ExamType = "Ödev", Description = "Proje Ödevi", Score = 78, MaxScore = 100 }
+                    }
+                },
+                new CourseGradeModel
+                {
+                    CourseCode = "MAT102",
+                    CourseName = "Matematik II",
+                    Grades = new List<GradeDetailModel>
+                    {
+                        new GradeDetailModel { ExamType = "Vize", Description = "1. Vize Sınavı", Score = 73, MaxScore = 100 },
+                        new GradeDetailModel { ExamType = "Final", Description = "Final Sınavı", Score = 81, MaxScore = 100 }
+                    }
+                }
+            };
+
+            // Hesaplamaları yap
+            foreach (var course in courses)
+            {
+                foreach (var grade in course.Grades)
+                {
+                    grade.Percentage = (grade.Score / grade.MaxScore) * 100;
+                    grade.LetterGrade = CalculateLetterGrade(grade.Percentage);
+                }
+                course.Average = course.Grades.Any() ? course.Grades.Average(g => g.Percentage) : 0;
+                course.LetterGrade = CalculateLetterGrade(course.Average);
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string CalculateLetterGrade(double percentage)
+    {
+        if (percentage >= 90) return "AA";
+        if (percentage >= 85) return "BA";
+        if (percentage >= 80) return "BB";
+        if (percentage >= 75) return "CB";
+        if (percentage >= 70) return "CC";
+        if (percentage >= 65) return "DC";
+        if (percentage >= 60) return "DD";
+        if (percentage >= 50) return "FD";
+        return "FF";
+    }
+
+    private string GetScoreColor(double score)
+    {
+        if (score >= 85) return "#28a745"; // Yeşil
+        if (score >= 70) return "#ffc107"; // Sarı
+        if (score >= 60) return "#fd7e14"; // Turuncu
+        return "#dc3545"; // Kırmızı
+    }
+
+    private string GetGradeColor(string letterGrade)
+    {
+        return letterGrade switch
+        {
+            "AA" or "BA" => "#28a745",
+            "BB" or "CB" => "#20c997",
+            "CC" or "DC" => "#ffc107",
+            "DD" or "FD" => "#fd7e14",
+            "FF" => "#dc3545",
+            _ => "#6c757d"
+        };
+    }
+
+    public class CourseGradeModel
+    {
+        public string CourseCode { get; set; } = "";
+        public string CourseName { get; set; } = "";
+        public List<GradeDetailModel> Grades { get; set; } = new();
+        public double Average { get; set; }
+        public string LetterGrade { get; set; } = "";
+    }
+
+    public class GradeDetailModel
+    {
+        public string ExamType { get; set; } = "";
+        public string Description { get; set; } = "";
+        public double Score { get; set; }
+        public double MaxScore { get; set; }
+        public double Percentage { get; set; }
+        public string LetterGrade { get; set; } = "";
+    }
+}

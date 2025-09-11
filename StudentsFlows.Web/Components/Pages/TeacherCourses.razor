@@ -1,0 +1,181 @@
+﻿@page "/teacher-courses"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div style="padding: 2rem;">
+    <h2 style="margin-bottom: 2rem; color: #333;">Derslerim</h2>
+
+    @if (isLoading)
+    {
+        <p>Yükleniyor...</p>
+    }
+    else if (courses.Any())
+    {
+        <div style="display: grid; gap: 1.5rem;">
+            @foreach (var course in courses)
+            {
+                <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <div style="display: flex; justify-content: between; align-items: start; margin-bottom: 1rem;">
+                        <div>
+                            <h3 style="color: #1976d2; margin-bottom: 0.5rem;">@course.CourseName</h3>
+                            <p style="color: #666; margin-bottom: 0.5rem;"><strong>Kod:</strong> @course.CourseCode</p>
+                            <p style="color: #666; margin-bottom: 0.5rem;"><strong>Kredi:</strong> @course.Credits</p>
+                            <p style="color: #666;"><strong>Kayıtlı Öğrenci:</strong> @course.EnrolledStudentCount/@course.Capacity</p>
+                        </div>
+                        <div>
+                            <select @onchange="@((e) => UpdateCourseStatus(course.Id, e.Value.ToString()))"
+                                    style="padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px;">
+                                <option value="1" selected="@(course.Status == 1)">Başlamadı</option>
+                                <option value="2" selected="@(course.Status == 2)">Devam Ediyor</option>
+                                <option value="3" selected="@(course.Status == 3)">Tamamlandı</option>
+                                <option value="4" selected="@(course.Status == 4)">İptal</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                        <button @onclick="() => ViewStudents(course.Id)"
+                                style="background-color: #007bff; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                            Öğrencileri Görüntüle
+                        </button>
+                        <button @onclick="() => ManageStudents(course.Id)"
+                                style="background-color: #28a745; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                            Öğrenci Yönetimi
+                        </button>
+                        <button @onclick="() => ManageGrades(course.Id)"
+                                style="background-color: #17a2b8; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                            Not Yönetimi
+                        </button>
+                        <button @onclick="() => ManageAttendance(course.Id)"
+                                style="background-color: #fd7e14; color: white; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                            Devamsızlık
+                        </button>
+                        <button @onclick="() => AddComment(course.Id)"
+                                style="background-color: #ffc107; color: #212529; padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer;">
+                            Yorum Ekle
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(course.Description))
+                    {
+                        <div style="margin-top: 1rem; padding: 1rem; background-color: #f8f9fa; border-radius: 4px;">
+                            <strong>Açıklama:</strong> @course.Description
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div style="text-align: center; padding: 2rem; background: white; border-radius: 8px;">
+            <p>Size atanmış ders bulunamadı.</p>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="margin-top: 1rem; padding: 0.75rem; background-color: #d4edda; color: #155724; border-radius: 4px;">
+            @statusMessage
+        </div>
+    }
+</div>
+
+@code {
+    private List<CourseModel> courses = new();
+    private bool isLoading = true;
+    private string statusMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMyCourses();
+    }
+
+    private async Task LoadMyCourses()
+    {
+        try
+        {
+            // Öğretmenin kendi derslerini getir - API endpoint'i my-courses olmalı
+            courses = await Http.GetFromJsonAsync<List<CourseModel>>("api/course/my-courses") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading courses: {ex.Message}");
+            // Eğer my-courses endpoint'i yoksa tüm dersleri getir (test için)
+            try
+            {
+                courses = await Http.GetFromJsonAsync<List<CourseModel>>("api/course") ?? new();
+            }
+            catch
+            {
+                // Hata durumunda boş liste
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task UpdateCourseStatus(int courseId, string statusValue)
+    {
+        try
+        {
+            var updateData = new { status = int.Parse(statusValue) };
+            var response = await Http.PutAsJsonAsync($"api/course/{courseId}/status", updateData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Ders durumu güncellendi!";
+                await LoadMyCourses(); // Listeyi yenile
+                StateHasChanged();
+
+                // 3 saniye sonra mesajı temizle
+                await Task.Delay(3000);
+                statusMessage = "";
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating status: {ex.Message}");
+        }
+    }
+
+    private void ViewStudents(int courseId)
+    {
+        Navigation.NavigateTo($"/course-students/{courseId}");
+    }
+
+    private void ManageStudents(int courseId)
+    {
+        Navigation.NavigateTo($"/manage-course-students/{courseId}");
+    }
+
+    private void ManageGrades(int courseId)
+    {
+        Navigation.NavigateTo($"/course-grades/{courseId}");
+    }
+
+    private void ManageAttendance(int courseId)
+    {
+        Navigation.NavigateTo($"/course-attendance/{courseId}");
+    }
+
+    private void AddComment(int courseId)
+    {
+        Navigation.NavigateTo($"/course-comments/{courseId}");
+    }
+
+    public class CourseModel
+    {
+        public int Id { get; set; }
+        public string CourseCode { get; set; } = "";
+        public string CourseName { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int Credits { get; set; }
+        public int Status { get; set; }
+        public int Capacity { get; set; }
+        public int EnrolledStudentCount { get; set; }
+    }
+}
